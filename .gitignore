@@ -1,0 +1,7 @@
+﻿dist/
+*.exe
+server_config.json
+agent_config.json
+LHM/
+get_hw.ps1
+*.log
