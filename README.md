@@ -14,7 +14,6 @@ This is a complete rewrite of the original [nocboard](https://github.com/gdepogu
 
 ### Table of Contents
 
-- [Origin](#origin)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Repository Structure](#repository-structure)
@@ -24,10 +23,6 @@ This is a complete rewrite of the original [nocboard](https://github.com/gdepogu
 - [Manual Sensor Installation](#manual-sensor-installation)
 - [Configuration](#configuration)
 - [Support the project](#support-the-project)
-
-### Origin
-
-The original [nocboard](https://github.com/gdepogulyat/nocboard) was built on the basis of Zabbix and Grafana. NocBoard v2.1 does not require Zabbix or Grafana — the server, agent, and web dashboard are written from scratch with new functionality.
 
 ### Features
 
@@ -195,7 +190,6 @@ Thank you for your support! ❤️
 
 ### Содержание
 
-- [Происхождение](#происхождение)
 - [Возможности](#возможности)
 - [Архитектура](#архитектура)
 - [Структура репозитория](#структура-репозитория)
@@ -205,10 +199,6 @@ Thank you for your support! ❤️
 - [Ручная установка датчиков](#ручная-установка-датчиков)
 - [Конфигурация](#конфигурация)
 - [Поддержать проект](#поддержать-проект)
-
-### Происхождение
-
-Оригинальный [nocboard](https://github.com/gdepogulyat/nocboard) был построен на основе Zabbix и Grafana. NocBoard v2 не требует ни Zabbix, ни Grafana — сервер, агент, веб-панель написаны с нуля и с новым функционалом.
 
 ### Возможности
 
