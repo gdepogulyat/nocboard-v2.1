@@ -6,7 +6,7 @@
 
 ## English
 
-Lightweight LAN monitoring system for Windows and Linux. Real-time hardware telemetry (CPU, RAM, disk, temperature, SMART) on a web dashboard with multi-screen support and alert thresholds.
+Lightweight host monitoring system for Windows and Linux. Real-time hardware telemetry (CPU, RAM, disk, temperature, SMART) on a web dashboard with multi-screen support and alert thresholds. Monitor hosts on your local network or via external IP over the internet.
 
 ![NocBoard](screenshot.png)
 
@@ -27,8 +27,8 @@ Lightweight LAN monitoring system for Windows and Linux. Real-time hardware tele
 - **Multi-screen** — organize hosts across pages, auto-rotate with configurable interval
 - **Alerts** — two-level thresholds (Warning / Critical) for CPU, RAM, disk free, CPU temp, disk SMART life
 - **Hardware sensors** — CPU temperature and disk SMART health via LibreHardwareMonitorLib (Windows) / `lm-sensors` + `smartctl` (Linux)
-- **LAN scan** — auto-discover agents on local subnets
-- **EN / RU** localization (server UI + installers)
+- **Host discovery** — auto-discover agents on local subnets, or add remote hosts by external IP/domain
+- **EN / RU localization** — server UI and installers
 - **Drag-and-drop** host reordering within a screen
 - **Service-based** — server and agent run as Windows services / systemd units on Linux
 - **Single binary** — server and agent are standalone executables with embedded web UI
@@ -45,7 +45,7 @@ Lightweight LAN monitoring system for Windows and Linux. Real-time hardware tele
 
 - **Server** polls agents every 10 s, stores telemetry in memory, serves web UI
 - **Agent** exposes `/metrics`, collects CPU/RAM/disk via `gopsutil`, temperature/SMART via external script
-- All communication is plain HTTP (LAN-only deployment assumed)
+- Communication is plain HTTP — works on LAN or over the internet (open port 9105 on the agent's firewall)
 
 ### Repository Structure
 
@@ -154,33 +154,11 @@ Expected output: a number (e.g. `36.2`) or `-1` if the sensor is unavailable. Di
 
 Server config is stored in `server_config.json` next to the binary; agent config in `agent_config.json`. Both are written on first install. Change the admin password from the dashboard (⋮ menu → Change Password). Alert thresholds are set in ⋮ menu → Alert Settings.
 
-## 💖 Support the project
-
-**NocBoard is a free open-source project.** If it helps you at work and you'd like to thank the author, you can send a voluntary donation. It's the best way to say "thank you" and to motivate further development.
-
-All donations are **gratuitous gifts**. They do not grant access to any closed content, privileges, or priority support.
-
-### ☕ Leave a tip via CloudTips (T-Bank)
-
-👉 **[pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)**
-
-CloudTips is a tipping service by T-Bank. It accepts any Russian bank card and SBP (Fast Payment System) — **no fee for the sender**.
-
-**How to leave a tip (3 steps):**
-
-1. Open [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255).
-2. Enter an amount (pick a preset or enter your own) and click **"Поддержать"** (Support).
-3. Pay with any Russian bank card or via **SBP** (scan the QR in your banking app). Done — the money reaches the author instantly.
-
-> If the link doesn't open in a browser, try opening it from your bank's mobile app via "Pay by link / QR".
-
-Thank you for your support! ❤️
-
 ---
 
 ## Русский
 
-Лёгкая система мониторинга локальной сети для Windows и Linux. Телеметрия железа в реальном времени (CPU, RAM, диск, температура, SMART) на веб-панели с поддержкой нескольких экранов и порогов алертов.
+Лёгкая система мониторинга узлов для Windows и Linux. Телеметрия железа в реальном времени (CPU, RAM, диск, температура, SMART) на веб-панели с поддержкой нескольких экранов и порогов алертов. Мониторинг хостов в локальной сети или через внешний IP по интернету.
 
 ![NocBoard](screenshot.png)
 
@@ -201,7 +179,7 @@ Thank you for your support! ❤️
 - **Мультиэкраны** — распределение хостов по страницам, автопереключение с настраиваемым интервалом
 - **Алерты** — двухуровневые пороги (Warning / Critical) для CPU, RAM, свободного места, температуры, износа диска SMART
 - **Датчики железа** — температура CPU и здоровье диска SMART через LibreHardwareMonitorLib (Windows) / `lm-sensors` + `smartctl` (Linux)
-- **Скан LAN** — автопоиск агентов в локальных подсетях
+- **Обнаружение хостов** — автопоиск агентов в локальных подсетях, или добавление удалённых хостов по внешнему IP/домену
 - **Локализация EN / RU** (веб-панель + инсталляторы)
 - **Drag-and-drop** — перетаскивание хостов внутри экрана
 - **Служебный режим** — сервер и агент работают как службы Windows / systemd-юниты на Linux
@@ -219,7 +197,7 @@ Thank you for your support! ❤️
 
 - **Сервер** опрашивает агенты каждые 10 с, хранит телеметрию в памяти, раздаёт веб-панель
 - **Агент** отдаёт `/metrics`, собирает CPU/RAM/диск через `gopsutil`, температуру/SMART через внешний скрипт
-- Всё общение по чистому HTTP (предполагается развёртывание в локальной сети)
+- Общение по чистому HTTP — работает в локальной сети или через интернет (откройте порт 9105 на фаерволе агента)
 
 ### Структура репозитория
 
@@ -328,24 +306,46 @@ Thank you for your support! ❤️
 
 Конфиг сервера хранится в `server_config.json` рядом с бинарником, конфиг агента — в `agent_config.json`. Оба пишутся при первой установке. Сменить пароль администратора можно из панели (⋮ → Смена пароля). Пороги алертов — в ⋮ → Настройки алертов.
 
-## 💖 Поддержать проект
+💖 Support the project
 
-**NocBoard — бесплатный open-source-проект.** Если он помогает вам в работе и вы хотите отблагодарить автора — сделайте добровольный донат. Это лучший способ сказать «спасибо» и мотивировать на дальнейшие улучшения.
+NocBoard is a free open-source project. If it helps you at work and you'd like to thank the author, you can send a voluntary donation. It's the best way to say "thank you" and to motivate further development.
 
-Все донаты — **безвозмездные подарки**. Они не дают доступа к какому-либо закрытому контенту, привилегиям или приоритетной поддержке.
+All donations are gratuitous gifts. They do not grant access to any closed content, privileges, or priority support.
 
-### ☕ Оставить чаевые через CloudTips (Т-Банк)
+☕ Leave a tip via CloudTips (T-Bank)
 
-👉 **[pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)**
+👉 [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)
 
-CloudTips — сервис от Т-Банка для приёма чаевых. Работает с любой российской картой и через СБП, **без комиссии для отправителя**.
+CloudTips is a tipping service by T-Bank. It accepts any Russian bank card and SBP (Fast Payment System) — no fee for the sender.
 
-**Как оставить чаевые (3 шага):**
+How to leave a tip (3 steps):
+
+1. Open [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255).
+2. Enter an amount (pick a preset or enter your own) and click "Поддержать" (Support).
+3. Pay with any Russian bank card or via SBP (scan the QR in your banking app). Done — the money reaches the author instantly.
+
+If the link doesn't open in a browser, try opening it from your bank's mobile app via "Pay by link / QR".
+
+Thank you for your support! ❤️
+
+💖 Поддержать проект
+
+NocBoard — бесплатный open-source-проект. Если он помогает вам в работе и вы хотите отблагодарить автора — сделайте добровольный донат. Это лучший способ сказать «спасибо» и мотивировать на дальнейшие улучшения.
+
+Все донаты — безвозмездные подарки. Они не дают доступа к какому-либо закрытому контенту, привилегиям или приоритетной поддержке.
+
+☕ Оставить чаевые через CloudTips (Т-Банк)
+
+👉 [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)
+
+CloudTips — сервис от Т-Банка для приёма чаевых. Работает с любой российской картой и через СБП, без комиссии для отправителя.
+
+Как оставить чаевые (3 шага):
 
 1. Откройте ссылку [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255).
-2. Введите сумму (можно выбрать готовую или указать свою) и нажмите **«Поддержать»**.
-3. Оплатите картой любого банка РФ или через **СБП** (сканирование QR из приложения банка). Готово — деньги уходят автору мгновенно.
+2. Введите сумму (можно выбрать готовую или указать свою) и нажмите «Поддержать».
+3. Оплатите картой любого банка РФ или через СБП (сканирование QR из приложения банка). Готово — деньги уходят автору мгновенно.
 
-> Если ссылка не открывается в браузере — попробуйте открыть её из мобильного приложения банка через «Оплата по ссылке / QR».
+Если ссылка не открывается в браузере — попробуйте открыть её из мобильного приложения банка через «Оплата по ссылке / QR».
 
 Спасибо за поддержку! ❤️
