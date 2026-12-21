@@ -8,10 +8,13 @@
 
 Lightweight host monitoring system for Windows and Linux. Real-time hardware telemetry (CPU, RAM, disk, temperature, SMART) on a web dashboard with multi-screen support and alert thresholds. Monitor hosts on your local network or via external IP over the internet.
 
+This project grew out of [nocboard](https://github.com/gdepogulyat/nocboard) — the original single-host monitoring tool. NocBoard v2.1 is a full rewrite with multi-host, multi-screen, and cross-platform support.
+
 ![NocBoard](screenshot.png)
 
 ### Table of Contents
 
+- [Origin](#origin)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Repository Structure](#repository-structure)
@@ -20,6 +23,11 @@ Lightweight host monitoring system for Windows and Linux. Real-time hardware tel
 - [Linux Installation](#linux-installation)
 - [Manual Sensor Installation](#manual-sensor-installation)
 - [Configuration](#configuration)
+- [Support the project](#support-the-project)
+
+### Origin
+
+This project grew out of [nocboard](https://github.com/gdepogulyat/nocboard) — the original single-host monitoring tool. NocBoard v2.1 is a full rewrite with multi-host, multi-screen, and cross-platform support.
 
 ### Features
 
@@ -154,13 +162,13 @@ Expected output: a number (e.g. `36.2`) or `-1` if the sensor is unavailable. Di
 
 Server config is stored in `server_config.json` next to the binary; agent config in `agent_config.json`. Both are written on first install. Change the admin password from the dashboard (⋮ menu → Change Password). Alert thresholds are set in ⋮ menu → Alert Settings.
 
-💖 Support the project
+### Support the project
 
 NocBoard is a free open-source project. If it helps you at work and you'd like to thank the author, you can send a voluntary donation. It's the best way to say "thank you" and to motivate further development.
 
 All donations are gratuitous gifts. They do not grant access to any closed content, privileges, or priority support.
 
-☕ Leave a tip via CloudTips (T-Bank)
+**Leave a tip via CloudTips (T-Bank)**
 
 👉 [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)
 
@@ -180,10 +188,13 @@ Thank you for your support! ❤️
 
 Лёгкая система мониторинга узлов для Windows и Linux. Телеметрия железа в реальном времени (CPU, RAM, диск, температура, SMART) на веб-панели с поддержкой нескольких экранов и порогов алертов. Мониторинг хостов в локальной сети или через внешний IP по интернету.
 
+Этот проект вырос из [nocboard](https://github.com/gdepogulyat/nocboard) — оригинального инструмента мониторинга одного хоста. NocBoard v2.1 — полная переработка с поддержкой множества хостов, экранов и кроссплатформенности.
+
 ![NocBoard](screenshot.png)
 
 ### Содержание
 
+- [Происхождение](#происхождение)
 - [Возможности](#возможности)
 - [Архитектура](#архитектура)
 - [Структура репозитория](#структура-репозитория)
@@ -192,6 +203,11 @@ Thank you for your support! ❤️
 - [Установка на Linux](#установка-на-linux)
 - [Ручная установка датчиков](#ручная-установка-датчиков)
 - [Конфигурация](#конфигурация)
+- [Поддержать проект](#поддержать-проект)
+
+### Происхождение
+
+Этот проект вырос из [nocboard](https://github.com/gdepogulyat/nocboard) — оригинального инструмента мониторинга одного хоста. NocBoard v2.1 — полная переработка с поддержкой множества хостов, экранов и кроссплатформенности.
 
 ### Возможности
 
@@ -326,13 +342,13 @@ Thank you for your support! ❤️
 
 Конфиг сервера хранится в `server_config.json` рядом с бинарником, конфиг агента — в `agent_config.json`. Оба пишутся при первой установке. Сменить пароль администратора можно из панели (⋮ → Смена пароля). Пороги алертов — в ⋮ → Настройки алертов.
 
-💖 Поддержать проект
+### Поддержать проект
 
 NocBoard — бесплатный open-source-проект. Если он помогает вам в работе и вы хотите отблагодарить автора — сделайте добровольный донат. Это лучший способ сказать «спасибо» и мотивировать на дальнейшие улучшения.
 
 Все донаты — безвозмездные подарки. Они не дают доступа к какому-либо закрытому контенту, привилегиям или приоритетной поддержке.
 
-☕ Оставить чаевые через CloudTips (Т-Банк)
+**Оставить чаевые через CloudTips (Т-Банк)**
 
 👉 [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)
 
