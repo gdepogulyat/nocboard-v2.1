@@ -8,7 +8,7 @@
 
 Lightweight host monitoring system for Windows and Linux. Real-time hardware telemetry (CPU, RAM, disk, temperature, SMART) on a web dashboard with multi-screen support and alert thresholds. Monitor hosts on your local network or via external IP over the internet.
 
-This project grew out of [nocboard](https://github.com/gdepogulyat/nocboard) — the original single-host monitoring tool. NocBoard v2.1 is a full rewrite with multi-host, multi-screen, and cross-platform support.
+This is a ground-up rewrite of the original [nocboard](https://github.com/gdepogulyat/nocboard), which was built on top of Zabbix and Grafana. NocBoard v2.1 drops those dependencies entirely — the server, agent, web dashboard and alerting are all implemented from scratch in Go, with new features on top.
 
 ![NocBoard](screenshot.png)
 
@@ -27,7 +27,17 @@ This project grew out of [nocboard](https://github.com/gdepogulyat/nocboard) —
 
 ### Origin
 
-This project grew out of [nocboard](https://github.com/gdepogulyat/nocboard) — the original single-host monitoring tool. NocBoard v2.1 is a full rewrite with multi-host, multi-screen, and cross-platform support.
+The original [nocboard](https://github.com/gdepogulyat/nocboard) was an integration layer on top of **Zabbix** (backend) and **Grafana** (dashboard). It required running the full Zabbix stack plus a Grafana instance, and depended on Zabbix agents for metrics.
+
+NocBoard v2.1 is a **complete rewrite from scratch in Go**, with **no Zabbix and no Grafana**. The server, the agent, the web UI, the polling engine and the alerting system are all native to this project. The rewrite also adds functionality that the Zabbix/Grafana version did not have:
+
+- Built-in web dashboard (no Grafana to configure)
+- CPU temperature and disk SMART health sensors (via LibreHardwareMonitorLib on Windows, `lm-sensors` + `smartctl` on Linux) — not exposed by standard Zabbix agents
+- Multi-screen layouts with auto-rotation
+- Two-level alert thresholds (Warning / Critical) rendered directly on host cards
+- LAN auto-discovery of agents
+- Native Windows installers (Inno Setup) and Linux binaries with systemd units
+- EN / RU localization in both the UI and the installers
 
 ### Features
 
@@ -40,6 +50,7 @@ This project grew out of [nocboard](https://github.com/gdepogulyat/nocboard) —
 - **Drag-and-drop** host reordering within a screen
 - **Service-based** — server and agent run as Windows services / systemd units on Linux
 - **Single binary** — server and agent are standalone executables with embedded web UI
+- **No external stack** — no Zabbix, no Grafana, no database server required
 
 ### Architecture
 
@@ -188,7 +199,7 @@ Thank you for your support! ❤️
 
 Лёгкая система мониторинга узлов для Windows и Linux. Телеметрия железа в реальном времени (CPU, RAM, диск, температура, SMART) на веб-панели с поддержкой нескольких экранов и порогов алертов. Мониторинг хостов в локальной сети или через внешний IP по интернету.
 
-Этот проект вырос из [nocboard](https://github.com/gdepogulyat/nocboard) — оригинального инструмента мониторинга одного хоста. NocBoard v2.1 — полная переработка с поддержкой множества хостов, экранов и кроссплатформенности.
+Это полная переработка оригинального [nocboard](https://github.com/gdepogulyat/nocboard), который был построен поверх Zabbix и Grafana. NocBoard v2.1 полностью убирает эти зависимости — сервер, агент, веб-панель и алерты написаны с нуля на Go, с новым функционалом поверх.
 
 ![NocBoard](screenshot.png)
 
@@ -207,7 +218,17 @@ Thank you for your support! ❤️
 
 ### Происхождение
 
-Этот проект вырос из [nocboard](https://github.com/gdepogulyat/nocboard) — оригинального инструмента мониторинга одного хоста. NocBoard v2.1 — полная переработка с поддержкой множества хостов, экранов и кроссплатформенности.
+Оригинальный [nocboard](https://github.com/gdepogulyat/nocboard) был слоем интеграции поверх **Zabbix** (бэкенд) и **Grafana** (дашборд). Он требовал развёртывания полного стека Zabbix плюс отдельного инстанса Grafana и зависел от агентов Zabbix для сбора метрик.
+
+NocBoard v2.1 — это **полная переработка с нуля на Go**, **без Zabbix и без Grafana**. Сервер, агент, веб-интерфейс, движок опроса и система алертов реализованы внутри самого проекта. Переработка добавляет функционал, которого в Zabbix/Grafana-версии не было:
+
+- Встроенная веб-панель (не нужно настраивать Grafana)
+- Датчики температуры CPU и здоровья диска SMART (через LibreHardwareMonitorLib на Windows, `lm-sensors` + `smartctl` на Linux) — стандартные агенты Zabbix их не отдают
+- Мультиэкраны с автопереключением
+- Двухуровневые пороги алертов (Warning / Critical), отображаемые прямо на карточках хостов
+- Автопоиск агентов в LAN
+- Нативные инсталляторы Windows (Inno Setup) и Linux-бинарники с systemd-юнитами
+- Локализация EN / RU в интерфейсе и в инсталляторах
 
 ### Возможности
 
@@ -220,6 +241,7 @@ Thank you for your support! ❤️
 - **Drag-and-drop** — перетаскивание хостов внутри экрана
 - **Служебный режим** — сервер и агент работают как службы Windows / systemd-юниты на Linux
 - **Один бинарник** — сервер и агент — автономные исполняемые файлы со встроенным веб-интерфейсом
+- **Без внешних зависимостей** — не нужны Zabbix, Grafana и сервер БД
 
 ### Архитектура
 
