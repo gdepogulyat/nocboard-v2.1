@@ -1,227 +1,158 @@
-﻿# NocBoard v2.0
+﻿# NocBoard
 
-[Русский](#русский) | [English](#english)
-
----
-
-![NocBoard dashboard](screenshot.png?v=9)
-
-# Русский
-
-**NocBoard v2.0** — лёгкая автономная система визуального мониторинга серверов и рабочих станций для NOC-экранов и дежурных мониторов. Проект вырос из nocboard v1 (Zabbix + Grafana) в самостоятельное решение **с нуля**: тот же смысл — цветные плитки-статусы железа на стене, — но без Zabbix, Grafana, Docker и баз данных. Один `.exe` сервера со встроенным веб-интерфейсом + лёгкий кроссплатформенный агент.
-
-## Почему без Zabbix/Grafana
-
-| | Zabbix + Grafana (v1) | NocBoard v2 |
-|---|---|---|
-| Установка | сервер БД, веб, PHP, Docker, агенты | один `.exe` + один `.exe` агента |
-| Память | сотни МБ | ~15–20 МБ на узел |
-| Пороги/карточки | настраиваются через UI Zabbix | встроены, цветные плитки |
-| Температура/SMART | требуют доп. плагинов | через LibreHardwareMonitor / lm-sensors |
-| Доступ | логин в Zabbix | пароль в панели + allowlist IP на агенте |
-
-## Как это работает (пассивная модель)
-
-Сервер **сам опрашивает** каждый агент по HTTP (`GET /metrics`) каждые 10 секунд (таймаут 8 с). Агент ничего не отправляет сам и не знает адреса сервера для исходящих — ему нужно только слушать свой порт и пускать запросы от разрешённого IP сервера. Отсюда два правила:
-
-- **В локальной сети** всё работает сразу: сервер видит агенты по LAN.
-- **Через интернет** проброс порта нужен **на стороне клиента** (роутер клиента → внутренний IP машины с агентом), потому что соединение всегда идёт «сервер → агент». На сервере пробрасывать порт для агентов не нужно.
-
-Порты по умолчанию: веб-панель **9100**, агент **9105** (меняются при установке).
-
-## Возможности
-
-- Адаптивная сетка плиток: от 2 колонок на ноутбуке до 6–8 на широком NOC-экране.
-- Статусы карточек всегда на английском: **OK** (зелёный), **WARNING** (оранжевый), **CRITICAL** (красный), **OFFLINE** (серый). Пороги: CPU/RAM > 90% или свободно ≤ 5% на системном разделе → WARNING; CPU > 85 °C или износ диска `Life < 10%` → CRITICAL.
-- Двуязычный интерфейс (EN/RU) с переключателем в шапке; **язык по умолчанию — Русский**, English выбирается.
-- Кнопка **Обновить** в шапке — принудительный опрос агентов сейчас.
-- **Интервал автообновления** в шапке: 5/10/30/60 секунд или выкл; значение сохраняется в браузере.
-- Баннер **«Сервер недоступен»** — появляется, если служба `NocBoardServer` остановлена и хостов нет; при живом сервере с пустым списком показывается подсказка «Хосты не добавлены».
-- Автопоиск агентов в локальной `/24` (кнопка **«Найти в LAN»**) с защитой от дублей: пишет «Найдено X новых» или «Все агенты уже добавлены».
-- Ручное добавление хоста (**+ Хост**) и **редактирование** (карандаш на карточке: IP/имя, название, компания, порт).
-- Защита: вход по паролю (по умолчанию `admin`, меняется в панели) + белый список IP/имени сервера на агенте.
-- SMART-код диска: `101 → SMART: OK`, `102 → SMART: FAIL`, `0..100 → Life: X%`.
-- Кроссплатформенно: Windows (x86/x64, служба + значок в трее + ярлык на рабочем столе) и Linux (systemd).
-
-## Требования
-
-- **Для работы:** Windows 7+ / Linux (glibc). Ничего дополнительно ставить не нужно.
-- **Для сборки из исходников:** Go 1.22+, Inno Setup 6/7, `github.com/akavel/rsrc`.
-
-## Установка — Windows
-
-### 1. Сервер (`NocBoard-Server-Setup.exe`)
-Запусти установщик **от имени администратора**. Выбери язык (по умолчанию **Русский**), укажи:
-- **Порт веб-интерфейса** — по умолчанию `9100`.
-- **Пароль администратора** — по умолчанию `admin`.
-
-После установки:
-- на **рабочем столе** появляется ярлык **NocBoard Server** (с иконкой) — двойной клик запускает значок в трее и поднимает службу;
-- в трее значок **NocBoard Server** с меню: *Открыть в браузере*, *Запустить службу*, *Остановить службу*, *Перезапустить службу*, **Выход (остановить сервер)** — последний реально выполняет `sc stop` службы и закрывает значок;
-- панель доступна на `http://localhost:9100` (или `http://<IP-сервера>:9100`).
-
-### 2. Агент (`NocBoard-Agent-Setup.exe`)
-Запусти на контролируемом ПК **от имени администратора**. Выбери язык (по умолчанию Русский) и укажи:
-- **IP-адрес или имя хоста сервера** — адрес, по которому сервер будет стучаться к агенту: в LAN — локальный IP или имя хоста сервера; через интернет — публичный IP/домен.
-- **Порт агента** — по умолчанию `9105`.
-
-Инсталлер **сам, до запуска службы**: добавляет папку агента в **исключения Windows Defender** (чтобы антивирус не блокировал агент при установке), открывает входящий порт в брандмауэре, регистрирует и запускает службу `NocBoardAgent`.
-
-### 3. Датчики температуры CPU и SMART
-Без этого шага строк `CPU Temp` и `SMART` не будет. На **финальном экране установщика агента** два способа:
-- **Автоматически (рекомендуется):** галка **«Выполнить установку датчиков автоматически»** стоит по умолчанию — просто нажми «Готово», скрипт `setup_lhm.ps1` выполнится в фоне (окно не мелькает).
-- **Вручную:** нажми **«Скопировать команду»** на финальном экране и выполни её в **PowerShell от имени администратора**:
-
-```
-powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\setup_lhm.ps1"
-```
-
-Скрипт: скачивает `LibreHardwareMonitorLib 0.9.3` в `...\LHM\`, создаёт `get_hw.ps1`, добавляет исключение Defender, перезапускает службу и тестирует датчики. Проверка вручную (должно вернуть число, не `-1`):
-
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\get_hw.ps1" temp
-```
-
-Если `-1`: запускай от администратора; проверь `...\LHM\LibreHardwareMonitorLib.dll`; на части десктопных плат LHM не видит `Package/Tctl` и WMI-фоллбек пуст — температура недоступна аппаратно (особенность платы, не баг).
-
-### 4. Удалённый клиент через NAT
-1. На **роутере клиента** пробрось внешний TCP-порт (напр. `9105`) на локальный IP машины с агентом.
-2. В панели добавь хост с **внешним IP/доменом роутера клиента** и проброшенным портом.
-3. В поле «IP сервера» на агенте укажи адрес, под которым сервер реально к нему приходит.
-
-## Установка — Linux
-
-```
-chmod +x nocboard-server-linux && sudo ./nocboard-server-linux install --port 9100 --pass "пароль"
-chmod +x nocboard-agent-linux setup_linux_hw.sh && sudo ./nocboard-agent-linux install --server 192.168.1.10 --port 9105
-sudo apt install lm-sensors smartmontools && sudo ./setup_linux_hw.sh
-```
-
-## Работа с веб-панелью
-1. Открой `http://<сервер>:9100`, войди по паролю (`admin`).
-2. **EN / RU** — переключение языка (сохраняется в браузере).
-3. **Обновить** — опросить агентов сейчас; **Интервал** — период автообновления (5/10/30/60 с или выкл).
-4. **+ Хост** — добавить вручную; **Найти в LAN** — сканировать `/24` на `9105` (без дублей).
-5. **✎** на карточке — изменить IP/имя, название, компанию, порт; **×** — удалить.
-6. **Смена пароля** — мин. 4 символа.
-7. Серая карточка = оффлайн; причина в `GET /api/state` → `last_error` (`HTTP 403` = allowlist, `connectex/timeout` = агент не запущен/нет проброса, `bad JSON` = сломан `get_hw.ps1`). Красный баннер сверху = служба `NocBoardServer` остановлена.
-
-## Безопасность
-- Веб-панель: пароль (SHA-256 + соль в `server_config.json`), сессия в HttpOnly-cookie на 30 дней.
-- Агент: `/metrics` пускается только с IP/имени из поля `server_ip` (IPv4/IPv6 + DNS-резолв); пустое поле = пускает всех.
-
-## Сборка из исходников
-
-```
-build_all.bat
-```
-
-`go mod tidy` → Windows-бинарники `GOARCH=386` (трей с `-H=windowsgui`) + Linux `amd64` → компиляция `installer\server.iss` и `installer\agent.iss` через `ISCC.exe` (Inno Setup ищется в `Program Files` и `Program Files (x86)`). Артефакты в `dist/`.
-
-**В git:** `cmd/`, `installer/`, `go.mod`, `go.sum`, `build_all.bat`, `icon.ico`, `icon.png`, `setup_lhm.ps1`, `setup_linux_hw.sh`, `README.md`, `LICENSE`, `.gitignore`. **Не в git:** `dist/`, `*.syso`, `*.bak`, `server_config.json`, `agent_config.json`, `LHM/`.
-
-## 💖 Поддержать проект
-
-**NocBoard — бесплатный open-source-проект.** Если он помогает вам в работе и вы хотите отблагодарить автора — сделайте добровольный донат. Это лучший способ сказать «спасибо» и мотивировать на дальнейшие улучшения.
-
-Все донаты — **безвозмездные подарки**. Они не дают доступа к какому-либо закрытому контенту, привилегиям или приоритетной поддержке.
-
-### ☕ Оставить чаевые через CloudTips (Т-Банк)
-
-👉 **[pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)**
-
-CloudTips — сервис от Т-Банка для приёма чаевых. Работает с любой российской картой и через СБП, **без комиссии для отправителя**.
-
-**Как оставить чаевые (3 шага):**
-
-1. Откройте ссылку [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255).
-2. Введите сумму (можно выбрать готовую или указать свою) и нажмите **«Поддержать»**.
-3. Оплатите картой любого банка РФ или через **СБП** (сканирование QR из приложения банка). Готово — деньги уходят автору мгновенно.
-
-> Если ссылка не открывается в браузере — попробуйте открыть её из мобильного приложения банка через «Оплата по ссылке / QR».
-
-Спасибо за поддержку! ❤️
-
-## Лицензия
-MIT — см. LICENSE.
+**[English](#english)** | **[Русский](#русский)**
 
 ---
 
-# English
+## English
 
-**NocBoard v2.0** is a lightweight, self-contained visual monitoring dashboard for NOC/wall screens — rebuilt from scratch with no Zabbix, Grafana, Docker or databases: one server `.exe` with an embedded web UI plus a tiny cross-platform agent.
+Lightweight LAN monitoring system for Windows and Linux. Real-time hardware telemetry (CPU, RAM, disk, temperature, SMART) on a web dashboard with multi-screen support and alert thresholds.
 
-## Why not Zabbix/Grafana
-| | Zabbix + Grafana (v1) | NocBoard v2 |
-|---|---|---|
-| Install | DB + web + PHP + Docker + agents | one server `.exe` + one agent `.exe` |
-| RAM | hundreds of MB | ~15–20 MB per node |
-| Tiles/thresholds | configured in Zabbix UI | built-in color tiles |
-| Temp/SMART | extra plugins | LibreHardwareMonitor / lm-sensors |
-| Access | Zabbix login | dashboard password + per-agent IP allowlist |
+![NocBoard](screenshot.png)
 
-## How it works (passive / pull model)
-The **server polls** each agent over HTTP (`GET /metrics`) every 10 s (8 s timeout). Agents never push data and need no outbound access — they only listen on their port and accept requests from the allowed server IP. Therefore:
-- **LAN:** works out of the box.
-- **Internet:** port forwarding must be set up **on the client side** (client router → agent's LAN IP), because the connection always goes server → agent.
+### Table of Contents
 
-Default ports: web UI **9100**, agent **9105** (changeable at install).
+- [Features](#features)
+- [Architecture](#architecture)
+- [Repository Structure](#repository-structure)
+- [Build from Source](#build-from-source)
+- [Windows Installation](#windows-installation)
+- [Linux Installation](#linux-installation)
+- [Manual Sensor Installation](#manual-sensor-installation)
+- [Configuration](#configuration)
 
-## Features
-- Responsive tile grid (2 columns on a laptop up to 6–8 on a wide NOC screen).
-- Tile statuses always in English: **OK / WARNING / CRITICAL / OFFLINE**. Thresholds: CPU/RAM > 90% or free ≤ 5% → WARNING; CPU > 85 °C or disk `Life < 10%` → CRITICAL.
-- Bilingual UI (EN/RU); **default language is Russian**, English selectable.
-- **Refresh** button — force-poll agents now.
-- **Auto-refresh interval** (5/10/30/60 s or off), saved in the browser.
-- **"Server unavailable"** banner when the `NocBoardServer` service is down and there are no hosts; otherwise an empty list shows a "no hosts" hint.
-- LAN auto-discovery on port `9105` (**Scan LAN**) with dedupe: reports "Found X new" or "All agents already added".
-- Manual **Add Host** and **edit** (pencil on the tile: IP/name, display name, company, port).
-- Security: password login (default `admin`) + server-IP allowlist on the agent.
-- SMART codes: `101 → SMART: OK`, `102 → SMART: FAIL`, `0..100 → Life: X%`.
-- Cross-platform: Windows (x86/x64, service + tray + desktop shortcut) and Linux (systemd).
+### Features
 
-## Requirements
-- **To run:** Windows 7+ / Linux (glibc).
-- **To build:** Go 1.22+, Inno Setup 6/7, `github.com/akavel/rsrc`.
+- **Web dashboard** — responsive grid of host cards, auto-refresh (5/10/30/60s or off)
+- **Multi-screen** — organize hosts across pages, auto-rotate with configurable interval
+- **Alerts** — two-level thresholds (Warning / Critical) for CPU, RAM, disk free, CPU temp, disk SMART life
+- **Hardware sensors** — CPU temperature and disk SMART health via LibreHardwareMonitorLib (Windows) / `lm-sensors` + `smartctl` (Linux)
+- **LAN scan** — auto-discover agents on local subnets
+- **EN / RU** localization (server UI + installers)
+- **Drag-and-drop** host reordering within a screen
+- **Service-based** — server and agent run as Windows services / systemd units on Linux
+- **Single binary** — server and agent are standalone executables with embedded web UI
 
-## Install — Windows
-1. **Server:** run `NocBoard-Server-Setup.exe` as admin → pick language (default Russian), port (`9100`), password (`admin`). A **desktop shortcut** appears that launches the tray icon and starts the service; the **tray** menu has *Open in browser*, *Start/Stop/Restart service*, and **Exit (stop server)** which really runs `sc stop`. Panel at `http://localhost:9100`.
-2. **Agent:** run `NocBoard-Agent-Setup.exe` as admin → pick language, enter the **server IP/hostname** and agent port (`9105`). Before starting the service the installer adds the agent folder to **Windows Defender exclusions**, opens the firewall port, and registers/starts `NocBoardAgent`.
-3. **CPU temp & SMART sensors.** On the installer's final page:
-   - **Automatic (recommended):** the checkbox **"Run the sensor setup script automatically"** is ticked by default — click Finish and `setup_lhm.ps1` runs in the background.
-   - **Manual:** click **"Copy command"** and run it in an **elevated PowerShell**:
+### Architecture
 
-```
-powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\setup_lhm.ps1"
-```
+    ┌─────────────────────┐         HTTP :9105          ┌─────────────────────┐
+    │  NocBoard Server    │ ◄────────────────────────── │  NocBoard Agent     │
+    │  (web UI :9100)     │                              │  (metrics endpoint) │
+    └─────────────────────┘                              └─────────────────────┘
+            │
+            ▼
+       Browser client
 
-   Verify manually (should return a number, not `-1`):
+- **Server** polls agents every 10 s, stores telemetry in memory, serves web UI
+- **Agent** exposes `/metrics`, collects CPU/RAM/disk via `gopsutil`, temperature/SMART via external script
+- All communication is plain HTTP (LAN-only deployment assumed)
 
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\get_hw.ps1" temp
-```
+### Repository Structure
 
-   If `-1`: run as admin; ensure `LHM\LibreHardwareMonitorLib.dll` exists; on some boards LHM can't read `Package/Tctl` and the WMI thermal-zone fallback is empty — temp unavailable at hardware level.
-4. **Remote client via NAT:** forward an external TCP port on the **client router** to the agent's LAN IP; add the host with the client router's public IP/domain; set the agent's `server_ip` to the address the server actually connects from.
+    nocboard-v2.1/
+    ├── cmd/
+    │   ├── server/        # Web server + polling + REST API
+    │   │   └── web/       # Embedded frontend (index.html, favicon.ico)
+    │   └── agent/         # Metrics endpoint + sensor runner
+    │       └── assets/    # get_hw.ps1 / get_hw.sh (extracted at install)
+    ├── installer/         # Inno Setup scripts (Windows only)
+    ├── setup_lhm.ps1      # Windows sensor installer (LHM + get_hw.ps1)
+    ├── setup_linux_hw.sh  # Linux sensor installer (lm-sensors + smartctl)
+    ├── build_all.bat      # One-click build: Windows + Linux binaries + installers
+    ├── go.mod / go.sum
+    ├── icon.ico / icon.png
+    ├── LICENSE
+    └── README.md
 
-## Install — Linux
+### Build from Source
 
-```
-chmod +x nocboard-server-linux && sudo ./nocboard-server-linux install --port 9100 --pass "your_password"
-chmod +x nocboard-agent-linux setup_linux_hw.sh && sudo ./nocboard-agent-linux install --server YOUR_SERVER_IP --port 9105
-sudo apt install lm-sensors smartmontools && sudo ./setup_linux_hw.sh
-```
+Requirements: Go 1.21+, Inno Setup 6 or 7 (Windows installers only).
 
-## Using the dashboard
-Login → **EN/RU** → **Refresh** / **interval** selector → **+ Host** / **Scan LAN** / **pencil (edit)** / **Change Password**; ✕ removes a tile. Gray tile = offline; reason in `GET /api/state` → `last_error`. A red "Server unavailable" banner means the `NocBoardServer` service is stopped.
+    build_all.bat
 
-## Build from source
+Produces in `dist/`:
 
-```
-build_all.bat
-```
+| File | Platform | Description |
+|------|----------|-------------|
+| `nocboard-server.exe` | Windows | Server binary |
+| `nocboard-agent.exe` | Windows | Agent binary |
+| `nocboard-server-linux` | Linux amd64 | Server binary |
+| `nocboard-agent-linux` | Linux amd64 | Agent binary |
+| `NocBoard-Server-Setup.exe` | Windows | Server installer |
+| `NocBoard-Agent-Setup.exe` | Windows | Agent installer |
 
-`go mod tidy` → Windows binaries `GOARCH=386` (tray with `-H=windowsgui`) + Linux `amd64` → `ISCC.exe installer\server.iss` and `installer\agent.iss`. Output in `dist/`.
+### Windows Installation
+
+**Server:**
+
+1. Run `NocBoard-Server-Setup.exe` as Administrator
+2. Set web panel port (default `9100`) and admin password (default `admin`)
+3. Finish — service `NocBoardServer` starts automatically; the desktop shortcut opens the panel in the default browser
+4. Open `http://localhost:9100`, log in with the password
+
+**Agent:**
+
+1. Run `NocBoard-Agent-Setup.exe` as Administrator
+2. Enter the server IP/hostname and agent port (default `9105`)
+3. Finish — service `NocBoardAgent` starts and sensors install automatically
+4. The installer:
+   - adds the install folder to Windows Defender exclusions
+   - opens the TCP port in Windows Firewall
+   - downloads LibreHardwareMonitorLib 0.9.3 from NuGet
+   - generates `get_hw.ps1` and restarts the agent service
+
+### Linux Installation
+
+No installer — use the pre-built binaries.
+
+**Server:**
+
+    chmod +x nocboard-server-linux
+    sudo ./nocboard-server-linux install --port 9100 --pass admin --lang en
+    sudo ./nocboard-server-linux start
+
+**Agent:**
+
+    chmod +x nocboard-agent-linux
+    sudo ./nocboard-agent-linux install --port 9105 --server <SERVER_IP>
+    sudo ./nocboard-agent-linux start
+
+**Sensors (requires root):**
+
+    sudo ./setup_linux_hw.sh
+
+This installs `lm-sensors` and `smartmontools` and configures passwordless `smartctl` access for the agent.
+
+### Manual Sensor Installation
+
+If temperature / SMART values are missing after install (e.g. the automatic step failed, or you reinstalled the agent without sensors), run PowerShell **as Administrator**:
+
+    powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\setup_lhm.ps1"
+
+The script:
+
+1. Downloads `LibreHardwareMonitorLib.dll` from NuGet (TLS 1.2)
+2. Writes `get_hw.ps1` to the agent folder
+3. Restarts the `NocBoardAgent` service
+4. Prints current CPU temperature and disk health to the console
+
+Verify manually:
+
+    powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\get_hw.ps1" temp
+    powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\get_hw.ps1" disk
+
+Expected output: a number (e.g. `36.2`) or `-1` if the sensor is unavailable. Disk health returns `101` (Healthy), `102` (FAIL), or a percentage (0–100).
+
+**Troubleshooting:**
+
+- The script must run as Administrator — LHM needs kernel driver access
+- First run downloads ~2 MB from NuGet; later runs reuse the cached DLL in `LHM/`
+- If `get_hw.ps1` returns `-1` for temperature, the motherboard may not expose sensors via LHM — update BIOS or check `server_error.log` in the server folder for poll errors
+- Defender may block `WinRing0x64.sys` — the exclusion added by the installer usually prevents this
+
+### Configuration
+
+Server config is stored in `server_config.json` next to the binary; agent config in `agent_config.json`. Both are written on first install. Change the admin password from the dashboard (⋮ menu → Change Password). Alert thresholds are set in ⋮ menu → Alert Settings.
 
 ## 💖 Support the project
 
@@ -245,5 +176,176 @@ CloudTips is a tipping service by T-Bank. It accepts any Russian bank card and S
 
 Thank you for your support! ❤️
 
-## License
-MIT — see LICENSE.
+---
+
+## Русский
+
+Лёгкая система мониторинга локальной сети для Windows и Linux. Телеметрия железа в реальном времени (CPU, RAM, диск, температура, SMART) на веб-панели с поддержкой нескольких экранов и порогов алертов.
+
+![NocBoard](screenshot.png)
+
+### Содержание
+
+- [Возможности](#возможности)
+- [Архитектура](#архитектура)
+- [Структура репозитория](#структура-репозитория)
+- [Сборка из исходников](#сборка-из-исходников)
+- [Установка на Windows](#установка-на-windows)
+- [Установка на Linux](#установка-на-linux)
+- [Ручная установка датчиков](#ручная-установка-датчиков)
+- [Конфигурация](#конфигурация)
+
+### Возможности
+
+- **Веб-панель** — адаптивная сетка карточек хостов, автообновление (5/10/30/60 с или выкл)
+- **Мультиэкраны** — распределение хостов по страницам, автопереключение с настраиваемым интервалом
+- **Алерты** — двухуровневые пороги (Warning / Critical) для CPU, RAM, свободного места, температуры, износа диска SMART
+- **Датчики железа** — температура CPU и здоровье диска SMART через LibreHardwareMonitorLib (Windows) / `lm-sensors` + `smartctl` (Linux)
+- **Скан LAN** — автопоиск агентов в локальных подсетях
+- **Локализация EN / RU** (веб-панель + инсталляторы)
+- **Drag-and-drop** — перетаскивание хостов внутри экрана
+- **Служебный режим** — сервер и агент работают как службы Windows / systemd-юниты на Linux
+- **Один бинарник** — сервер и агент — автономные исполняемые файлы со встроенным веб-интерфейсом
+
+### Архитектура
+
+    ┌─────────────────────┐         HTTP :9105          ┌─────────────────────┐
+    │  NocBoard Server    │ ◄────────────────────────── │  NocBoard Agent     │
+    │  (web UI :9100)     │                              │  (metrics endpoint) │
+    └─────────────────────┘                              └─────────────────────┘
+            │
+            ▼
+       Браузер клиента
+
+- **Сервер** опрашивает агенты каждые 10 с, хранит телеметрию в памяти, раздаёт веб-панель
+- **Агент** отдаёт `/metrics`, собирает CPU/RAM/диск через `gopsutil`, температуру/SMART через внешний скрипт
+- Всё общение по чистому HTTP (предполагается развёртывание в локальной сети)
+
+### Структура репозитория
+
+    nocboard-v2.1/
+    ├── cmd/
+    │   ├── server/        # Веб-сервер + опрос + REST API
+    │   │   └── web/       # Встроенный фронтенд (index.html, favicon.ico)
+    │   └── agent/         # Эндпоинт метрик + запуск датчиков
+    │       └── assets/    # get_hw.ps1 / get_hw.sh (извлекаются при установке)
+    ├── installer/         # Скрипты Inno Setup (только Windows)
+    ├── setup_lhm.ps1      # Установщик датчиков Windows (LHM + get_hw.ps1)
+    ├── setup_linux_hw.sh  # Установщик датчиков Linux (lm-sensors + smartctl)
+    ├── build_all.bat      # Сборка в один клик: бинарники Windows + Linux + инсталляторы
+    ├── go.mod / go.sum
+    ├── icon.ico / icon.png
+    ├── LICENSE
+    └── README.md
+
+### Сборка из исходников
+
+Требования: Go 1.21+, Inno Setup 6 или 7 (для инсталляторов Windows).
+
+    build_all.bat
+
+На выходе в `dist/`:
+
+| Файл | Платформа | Описание |
+|------|-----------|----------|
+| `nocboard-server.exe` | Windows | Бинарник сервера |
+| `nocboard-agent.exe` | Windows | Бинарник агента |
+| `nocboard-server-linux` | Linux amd64 | Бинарник сервера |
+| `nocboard-agent-linux` | Linux amd64 | Бинарник агента |
+| `NocBoard-Server-Setup.exe` | Windows | Инсталлятор сервера |
+| `NocBoard-Agent-Setup.exe` | Windows | Инсталлятор агента |
+
+### Установка на Windows
+
+**Сервер:**
+
+1. Запустите `NocBoard-Server-Setup.exe` от имени администратора
+2. Укажите порт веб-панели (по умолчанию `9100`) и пароль администратора (по умолчанию `admin`)
+3. Готово — служба `NocBoardServer` запускается автоматически, ярлык на рабочем столе открывает панель в браузере по умолчанию
+4. Откройте `http://localhost:9100`, войдите по паролю
+
+**Агент:**
+
+1. Запустите `NocBoard-Agent-Setup.exe` от имени администратора
+2. Укажите IP/имя сервера и порт агента (по умолчанию `9105`)
+3. Готово — служба `NocBoardAgent` запускается, датчики устанавливаются автоматически
+4. Инсталлятор:
+   - добавляет папку установки в исключения Windows Defender
+   - открывает TCP-порт в брандмауэре Windows
+   - скачивает LibreHardwareMonitorLib 0.9.3 с NuGet
+   - генерирует `get_hw.ps1` и перезапускает службу агента
+
+### Установка на Linux
+
+Инсталлятора нет — используйте готовые бинарники.
+
+**Сервер:**
+
+    chmod +x nocboard-server-linux
+    sudo ./nocboard-server-linux install --port 9100 --pass admin --lang ru
+    sudo ./nocboard-server-linux start
+
+**Агент:**
+
+    chmod +x nocboard-agent-linux
+    sudo ./nocboard-agent-linux install --port 9105 --server <IP_СЕРВЕРА>
+    sudo ./nocboard-agent-linux start
+
+**Датчики (нужен root):**
+
+    sudo ./setup_linux_hw.sh
+
+Устанавливает `lm-sensors` и `smartmontools`, настраивает доступ к `smartctl` без пароля для агента.
+
+### Ручная установка датчиков
+
+Если после установки значения температуры / SMART отсутствуют (например, автоматический шаг не прошёл или вы переустановили агента без датчиков), выполните PowerShell **от имени администратора**:
+
+    powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\setup_lhm.ps1"
+
+Скрипт:
+
+1. Скачивает `LibreHardwareMonitorLib.dll` с NuGet (TLS 1.2)
+2. Записывает `get_hw.ps1` в папку агента
+3. Перезапускает службу `NocBoardAgent`
+4. Выводит в консоль текущую температуру CPU и здоровье диска
+
+Проверка вручную:
+
+    powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\get_hw.ps1" temp
+    powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\NocBoard Agent\get_hw.ps1" disk
+
+Ожидаемый вывод: число (например `36.2`) или `-1`, если датчик недоступен. Здоровье диска возвращает `101` (Healthy), `102` (FAIL) или процент (0–100).
+
+**Устранение неполадок:**
+
+- Скрипт нужно запускать от имени администратора — LHM требует доступа к драйверу ядра
+- При первом запуске скачивается ~2 МБ с NuGet; далее используется кэш в `LHM/`
+- Если `get_hw.ps1` возвращает `-1` для температуры — материнская плата может не отдавать датчики через LHM; обновите BIOS или проверьте `server_error.log` в папке сервера на ошибки опроса
+- Defender может блокировать `WinRing0x64.sys` — исключение, добавленное инсталлятором, обычно помогает
+
+### Конфигурация
+
+Конфиг сервера хранится в `server_config.json` рядом с бинарником, конфиг агента — в `agent_config.json`. Оба пишутся при первой установке. Сменить пароль администратора можно из панели (⋮ → Смена пароля). Пороги алертов — в ⋮ → Настройки алертов.
+
+## 💖 Поддержать проект
+
+**NocBoard — бесплатный open-source-проект.** Если он помогает вам в работе и вы хотите отблагодарить автора — сделайте добровольный донат. Это лучший способ сказать «спасибо» и мотивировать на дальнейшие улучшения.
+
+Все донаты — **безвозмездные подарки**. Они не дают доступа к какому-либо закрытому контенту, привилегиям или приоритетной поддержке.
+
+### ☕ Оставить чаевые через CloudTips (Т-Банк)
+
+👉 **[pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255)**
+
+CloudTips — сервис от Т-Банка для приёма чаевых. Работает с любой российской картой и через СБП, **без комиссии для отправителя**.
+
+**Как оставить чаевые (3 шага):**
+
+1. Откройте ссылку [pay.cloudtips.ru/p/97b45255](https://pay.cloudtips.ru/p/97b45255).
+2. Введите сумму (можно выбрать готовую или указать свою) и нажмите **«Поддержать»**.
+3. Оплатите картой любого банка РФ или через **СБП** (сканирование QR из приложения банка). Готово — деньги уходят автору мгновенно.
+
+> Если ссылка не открывается в браузере — попробуйте открыть её из мобильного приложения банка через «Оплата по ссылке / QR».
+
+Спасибо за поддержку! ❤️
