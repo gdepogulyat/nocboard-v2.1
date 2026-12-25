@@ -276,12 +276,12 @@ function statusOf(x){
 const COL={ok:'#238636',warn:'#9e6a03',crit:'#da3633',offline:'#21262d'};
 let dragId=null;
 function grid(){const g=document.getElementById('grid');if(!g)return;const ph=pageHosts();if(ph.length===0){g.style.gridTemplateColumns='1fr';g.style.gridAutoRows='auto';g.innerHTML='<div style="text-align:center;padding:40px;color:#8b949e">'+t('noHosts')+'</div>';return;}
-  g.innerHTML=ph.map(h=>{let c='offline',s='',rs='',m='';if(!h.online){s='OFFLINE';}else if(h.telemetry){const x=h.telemetry;const st=statusOf(x);c=st.c;s=st.s;rs=st.rs;const d=Object.entries(x.disks||{})[0];
+    g.innerHTML=ph.map(h=>{let c='offline',s='',rs='',m='';if(!h.online){s='OFFLINE';}else if(h.telemetry){const x=h.telemetry;const st=statusOf(x);c=st.c;s=st.s;rs=st.rs;const d=Object.entries(x.disks||{})[0];
     if(x.temp!=null)m+=tc('temp')+': '+x.temp.toFixed(1)+'°C | ';
     m+=tc('cpu')+': '+x.cpu.toFixed(0)+'% | '+tc('ram')+': '+x.ram.toFixed(0)+'%<br>';
     if(d)m+=tc('free')+': '+d[0]+': '+Math.round(d[1])+'%<br>';
-    const sl=renderSmartLine(x);
-    if(sl)m+=sl;
+    const smartLine=renderSmartLine(x);
+    if(smartLine)m+=smartLine;
     else if(x.disk_life!=null){const sm=x.disk_life===101?'OK':x.disk_life===102?'FAIL':tc('life')+': '+Math.round(x.disk_life)+'%';m+=tc('smart')+' ('+(d?d[0]:'')+'): '+sm;}
   }
     const bg=COL[c];const title=h.name||h.ip;const sub=(h.name&&h.name!==h.ip)?h.ip:'';const badge=(s||rs)?'<div class="badge">'+(s?'<div class="status">'+s+'</div>':'')+(rs?'<div class="reason">'+rs+'</div>':'')+'</div>':'';
