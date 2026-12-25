@@ -1,254 +1,361 @@
 ﻿package main
 
 import (
-"context"
-"embed"
-"encoding/json"
-"flag"
-"fmt"
-"io/fs"
-"log"
-"net"
-"net/http"
-"os"
-"os/exec"
-"path/filepath"
-"runtime"
-"strconv"
-"strings"
-"sync"
-"time"
+	"embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
 
-"github.com/kardianos/service"
-"github.com/shirou/gopsutil/v3/cpu"
-"github.com/shirou/gopsutil/v3/disk"
-"github.com/shirou/gopsutil/v3/mem"
+	"github.com/kardianos/service"
+	"github.com/shirou/gopsutil/v3/cpu"
+	"github.com/shirou/gopsutil/v3/disk"
+	"github.com/shirou/gopsutil/v3/mem"
 )
 
 //go:embed assets/*
 var assetsFS embed.FS
 
-type Config struct {
-Port     int    `json:"port"`
-ServerIP string `json:"server_ip"`
+type DiskSmart struct {
+	Label string  `json:"label"`
+	Free  float64 `json:"free"`
+	Life  float64 `json:"life"`
+	IsSys bool    `json:"is_sys"`
 }
 
 type Telemetry struct {
-Hostname string         `json:"hostname"`
-OS       string         `json:"os"`
-CPU      float64        `json:"cpu"`
-RAM      float64        `json:"ram"`
-Temp     *float64       `json:"temp"`
-DiskLife *float64       `json:"disk_life"`
-Disks    map[string]int `json:"disks"`
+	CPU      float64            `json:"cpu"`
+	RAM      float64            `json:"ram"`
+	Temp     *float64           `json:"temp"`
+	Disks    map[string]float64 `json:"disks"`
+	DiskLife *float64           `json:"disk_life"`
+	Smart    []DiskSmart        `json:"smart"`
 }
 
-var cfg Config
+type AgentConfig struct {
+	ListenPort int    `json:"listen_port"`
+	ServerIP   string `json:"server_ip"`
+}
 
 var (
-sensorMu    sync.Mutex
-sensorCache = map[string]*float64{}
+	cfg       AgentConfig
+	cfgPath   string
+	binDir    string
+	sensorMu  sync.Mutex
+	sensorOut []byte
+	sensorErr error
 )
 
-func appDir() string {
-exe, err := os.Executable()
-if err != nil {
-return "."
-}
-return filepath.Dir(exe)
+func main() {
+	binDir = filepath.Dir(os.Args[0])
+	cfgPath = filepath.Join(binDir, "agent_config.json")
+	loadConfig()
+
+	prg := &agentProg{}
+	svcConfig := &service.Config{
+		Name:        "NocBoardAgent",
+		DisplayName: "NocBoard Agent",
+		Description: "NocBoard hardware metrics agent",
+	}
+	s, _ := service.New(prg, svcConfig)
+
+	fs := flag.NewFlagSet(os.Args[0], flag.ExitOnError)
+	serverIP := fs.String("server", "", "Restrict access to this server IP (optional)")
+	port := fs.Int("port", 9105, "Agent listen port")
+
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "install":
+			fs.Parse(os.Args[2:])
+			cfg.ServerIP = *serverIP
+			cfg.ListenPort = *port
+			saveConfig()
+			extractAssets()
+			openFirewallPort(cfg.ListenPort)
+			s.Install()
+			return
+		case "uninstall":
+			s.Uninstall()
+			return
+		case "stop":
+			s.Stop()
+			return
+		case "start":
+			s.Start()
+			return
+		}
+	}
+
+	if !service.Interactive() {
+		s.Run()
+		return
+	}
+
+	go startSensorLoop()
+	startHTTPServer(cfg.ListenPort)
 }
 
-func configPath() string { return filepath.Join(appDir(), "agent_config.json") }
+type agentProg struct{}
+
+func (p *agentProg) Start(s service.Service) error {
+	go startSensorLoop()
+	go startHTTPServer(cfg.ListenPort)
+	return nil
+}
+
+func (p *agentProg) Stop(s service.Service) error { return nil }
 
 func loadConfig() {
-cfg = Config{Port: 9105}
-if b, err := os.ReadFile(configPath()); err == nil {
-_ = json.Unmarshal(b, &cfg)
-}
+	b, err := os.ReadFile(cfgPath)
+	if err != nil {
+		cfg = AgentConfig{ListenPort: 9105}
+		saveConfig()
+		return
+	}
+	json.Unmarshal(b, &cfg)
+	if cfg.ListenPort == 0 {
+		cfg.ListenPort = 9105
+	}
 }
 
-func saveConfig(c Config) error {
-b, err := json.MarshalIndent(c, "", "  ")
-if err != nil {
-return err
-}
-return os.WriteFile(configPath(), b, 0600)
+func saveConfig() {
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	os.WriteFile(cfgPath, b, 0600)
 }
 
 func extractAssets() {
-sub, err := fs.Sub(assetsFS, "assets")
-if err != nil {
-return
-}
-entries, _ := fs.ReadDir(sub, ".")
-for _, e := range entries {
-if e.IsDir() {
-continue
-}
-data, err := fs.ReadFile(sub, e.Name())
-if err == nil {
-dst := filepath.Join(appDir(), e.Name())
-_ = os.WriteFile(dst, data, 0755)
-}
-}
-if runtime.GOOS == "linux" {
-_ = os.WriteFile("/etc/sudoers.d/nocboard-agent", []byte("ALL ALL=(ALL) NOPASSWD: /usr/sbin/smartctl\n"), 0440)
-}
-}
-
-type program struct{}
-
-func (p *program) Start(s service.Service) error { go p.run(); return nil }
-func (p *program) Stop(s service.Service) error  { return nil }
-
-func (p *program) run() {
-http.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
-if cfg.ServerIP != "" {
-host, _, err := net.SplitHostPort(r.RemoteAddr)
-if err == nil && host != cfg.ServerIP && host != "127.0.0.1" && host != "::1" {
-allowed := false
-if ips, err := net.LookupIP(cfg.ServerIP); err == nil {
-for _, ip := range ips {
-if ip.String() == host {
-allowed = true
-break
-}
-}
-}
-if !allowed {
-http.Error(w, "Forbidden", http.StatusForbidden)
-return
-}
-}
-}
-w.Header().Set("Content-Type", "application/json")
-_ = json.NewEncoder(w).Encode(collectMetrics())
-})
-log.Fatal(http.ListenAndServe(fmt.Sprintf(":%d", cfg.Port), nil))
-}
-
-func runSensor(metric string) *float64 {
-sensorMu.Lock()
-if cached, ok := sensorCache[metric]; ok {
-sensorMu.Unlock()
-return cached
-}
-sensorMu.Unlock()
-
-ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-defer cancel()
-
-var cmd *exec.Cmd
-if runtime.GOOS == "windows" {
-ps := filepath.Join(appDir(), "get_hw.ps1")
-psExe := "powershell.exe"
-if _, err := os.Stat(`C:\Windows\Sysnative\WindowsPowerShell\v1.0\powershell.exe`); err == nil {
-psExe = `C:\Windows\Sysnative\WindowsPowerShell\v1.0\powershell.exe`
-}
-cmd = exec.CommandContext(ctx, psExe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, metric)
-} else {
-sh := filepath.Join(appDir(), "get_hw.sh")
-cmd = exec.CommandContext(ctx, "/bin/bash", sh, metric)
-}
-
-out, err := cmd.Output()
-if err != nil {
-return nil
-}
-v, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-if err != nil || v < 0 {
-return nil
-}
-
-sensorMu.Lock()
-sensorCache[metric] = &v
-sensorMu.Unlock()
-return &v
-}
-
-func collectMetrics() Telemetry {
-hn, _ := os.Hostname()
-t := Telemetry{Hostname: hn, OS: runtime.GOOS, Disks: make(map[string]int)}
-
-if cpuPct, err := cpu.Percent(500*time.Millisecond, false); err == nil && len(cpuPct) > 0 {
-t.CPU = cpuPct[0]
-}
-if vm, err := mem.VirtualMemory(); err == nil {
-t.RAM = vm.UsedPercent
-}
-if parts, err := disk.Partitions(false); err == nil {
-for _, p := range parts {
-if strings.Contains(strings.ToLower(p.Fstype), "swap") || strings.Contains(p.Mountpoint, "/snap") {
-continue
-}
-if usage, err := disk.Usage(p.Mountpoint); err == nil && usage.Total > 0 {
-name := p.Mountpoint
-if runtime.GOOS == "windows" {
-name = strings.TrimSuffix(strings.ToUpper(name), `\`)
-}
-freePct := int(100.0 - usage.UsedPercent + 0.5)
-if freePct < 0 {
-freePct = 0
-}
-t.Disks[name] = freePct
-}
-}
-}
-
-t.Temp = runSensor("temp")
-t.DiskLife = runSensor("disk")
-return t
+	entries, err := assetsFS.ReadDir("assets")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		data, err := assetsFS.ReadFile("assets/" + e.Name())
+		if err != nil {
+			continue
+		}
+		outPath := filepath.Join(binDir, e.Name())
+		os.WriteFile(outPath, data, 0755)
+	}
 }
 
 func openFirewallPort(port int) {
-if runtime.GOOS == "windows" {
-rule := fmt.Sprintf("NocBoard Agent %d", port)
-_ = exec.Command("netsh", "advfirewall", "firewall", "delete", "rule", "name="+rule).Run()
-_ = exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
-"name="+rule, "dir=in", "action=allow", "protocol=TCP",
-fmt.Sprintf("localport=%d", port), "profile=any").Run()
-} else {
-_ = exec.Command("ufw", "allow", fmt.Sprintf("%d/tcp", port)).Run()
-}
-}
-
-func main() {
-loadConfig()
-s, _ := service.New(&program{}, &service.Config{
-Name:        "NocBoardAgent",
-DisplayName: "NocBoard Monitoring Agent",
-Description: "Lightweight hardware telemetry agent for NocBoard.",
-})
-
-if len(os.Args) > 1 {
-switch os.Args[1] {
-case "install":
-fs := flag.NewFlagSet("install", flag.ExitOnError)
-port := fs.Int("port", 9105, "Port")
-srv := fs.String("server", "", "Allowed Server IP")
-_ = fs.Parse(os.Args[2:])
-extractAssets()
-_ = saveConfig(Config{Port: *port, ServerIP: *srv})
-openFirewallPort(*port)
-_ = service.Control(s, "stop")
-_ = service.Control(s, "uninstall")
-if err := service.Control(s, "install"); err != nil {
-log.Fatal(err)
-}
-if err := service.Control(s, "start"); err != nil {
-log.Fatal(err)
-}
-fmt.Printf("NocBoard Agent installed on port %d\n", *port)
-return
-case "uninstall":
-_ = service.Control(s, "stop")
-_ = service.Control(s, "uninstall")
-return
-}
+	if runtime.GOOS == "windows" {
+		exec.Command("netsh", "advfirewall", "firewall", "delete", "rule",
+			"name=NocBoard Agent").Run()
+		exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
+			"name=NocBoard Agent", "dir=in", "action=allow", "protocol=TCP",
+			fmt.Sprintf("localport=%d", port)).Run()
+	} else {
+		exec.Command("ufw", "allow", fmt.Sprintf("%d/tcp", port)).Run()
+	}
 }
 
-if _, err := os.Stat(filepath.Join(appDir(), "get_hw.ps1")); err != nil && runtime.GOOS == "windows" {
-extractAssets()
+func runScript(mode, arg string) ([]byte, error) {
+	var cmdPath string
+	var args []string
+	if runtime.GOOS == "windows" {
+		cmdPath = "C:\\Windows\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe"
+		if _, err := os.Stat(cmdPath); err != nil {
+			cmdPath = "powershell.exe"
+		}
+		scriptPath := filepath.Join(binDir, "get_hw.ps1")
+		args = []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, mode}
+		if arg != "" {
+			args = append(args, arg)
+		}
+	} else {
+		cmdPath = "/bin/bash"
+		scriptPath := filepath.Join(binDir, "get_hw.sh")
+		args = []string{scriptPath, mode}
+		if arg != "" {
+			args = append(args, arg)
+		}
+	}
+	cmd := exec.Command(cmdPath, args...)
+	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH"))
+	return cmd.Output()
 }
-_ = s.Run()
+
+func collectTemp() *float64 {
+	out, err := runScript("temp", "")
+	if err != nil {
+		return nil
+	}
+	var v float64
+	fmt.Sscanf(strings.TrimSpace(string(out)), "%f", &v)
+	if v <= 0 {
+		return nil
+	}
+	return &v
+}
+
+func collectSmart() []DiskSmart {
+	out, err := runScript("discovery", "")
+	if err != nil {
+		return nil
+	}
+	var disc struct {
+		Data []struct {
+			Label string `json:"{#DISKLABEL}"`
+			Idx   string `json:"{#DISKIDX}"`
+			IsSys bool   `json:"{#DISKISSYS}"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out, &disc); err != nil {
+		return nil
+	}
+
+	var smart []DiskSmart
+	for _, d := range disc.Data {
+		lifeOut, err := runScript("disk", d.Idx)
+		if err != nil {
+			continue
+		}
+		var life float64
+		fmt.Sscanf(strings.TrimSpace(string(lifeOut)), "%f", &life)
+
+		var free float64
+		if d.IsSys {
+			var usagePath string
+			if runtime.GOOS == "windows" {
+				usagePath = "C:"
+			} else {
+				usagePath = "/"
+			}
+			if u, err := disk.Usage(usagePath); err == nil {
+				free = 100 - u.UsedPercent
+			}
+		}
+
+		smart = append(smart, DiskSmart{
+			Label: d.Label,
+			Free:  free,
+			Life:  life,
+			IsSys: d.IsSys,
+		})
+	}
+	return smart
+}
+
+func collectLegacyDisk() (map[string]float64, *float64) {
+	disks := map[string]float64{}
+	var life *float64
+	partitions, _ := disk.Partitions(false)
+	for _, p := range partitions {
+		if p.Device == "" || strings.HasPrefix(p.Device, "/dev/loop") {
+			continue
+		}
+		u, err := disk.Usage(p.Mountpoint)
+		if err != nil {
+			continue
+		}
+		label := strings.TrimSuffix(p.Mountpoint, "/")
+		if label == "" {
+			label = "/"
+		}
+		disks[label] = 100 - u.UsedPercent
+		if p.Mountpoint == "C:\\" || p.Mountpoint == "/" {
+			v := 100 - u.UsedPercent
+			life = &v
+		}
+	}
+	return disks, life
+}
+
+func collectMetrics() Telemetry {
+	t := Telemetry{
+		Disks: map[string]float64{},
+	}
+
+	cpuPct, _ := cpu.Percent(0, false)
+	if len(cpuPct) > 0 {
+		t.CPU = cpuPct[0]
+	}
+
+	vm, _ := mem.VirtualMemory()
+	if vm != nil {
+		t.RAM = vm.UsedPercent
+	}
+
+	t.Temp = collectTemp()
+
+	t.Disks, t.DiskLife = collectLegacyDisk()
+
+	t.Smart = collectSmart()
+
+	return t
+}
+
+func startSensorLoop() {
+	for {
+		sensorMu.Lock()
+		t := collectMetrics()
+		b, _ := json.Marshal(t)
+		sensorOut = b
+		sensorErr = nil
+		sensorMu.Unlock()
+		time.Sleep(10 * time.Second)
+	}
+}
+
+func allowedIP(r *http.Request) bool {
+	if cfg.ServerIP == "" {
+		return true
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ips, err := net.LookupIP(cfg.ServerIP)
+	if err != nil {
+		return host == cfg.ServerIP
+	}
+	for _, ip := range ips {
+		if ip.String() == host {
+			return true
+		}
+	}
+	return false
+}
+
+func startHTTPServer(port int) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		if !allowedIP(r) {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		sensorMu.Lock()
+		out := sensorOut
+		err := sensorErr
+		sensorMu.Unlock()
+		if err != nil {
+			http.Error(w, "sensor error", 500)
+			return
+		}
+		if out == nil {
+			t := collectMetrics()
+			out, _ = json.Marshal(t)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(out)
+	})
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		io.WriteString(w, "ok")
+	})
+	addr := fmt.Sprintf(":%d", port)
+	http.ListenAndServe(addr, mux)
 }

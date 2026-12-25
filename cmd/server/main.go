@@ -23,12 +23,20 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
+type DiskSmart struct {
+	Label string  `json:"label"`
+	Free  float64 `json:"free"`
+	Life  float64 `json:"life"`
+	IsSys bool    `json:"is_sys"`
+}
+
 type Telemetry struct {
 	CPU      float64            `json:"cpu"`
 	RAM      float64            `json:"ram"`
 	Temp     *float64           `json:"temp"`
 	Disks    map[string]float64 `json:"disks"`
 	DiskLife *float64           `json:"disk_life"`
+	Smart    []DiskSmart        `json:"smart"`
 }
 
 type Host struct {
@@ -196,7 +204,6 @@ func poll() {
 
 		results := make([]Host, len(hostsCopy))
 		copy(results, hostsCopy)
-
 		for i := range hostsCopy {
 			h := &results[i]
 			url := fmt.Sprintf("http://%s:%d/metrics", h.IP, h.Port)
@@ -220,7 +227,6 @@ func poll() {
 			h.LastError = ""
 			h.Telemetry = &t
 		}
-
 		mu.Lock()
 		for i := range results {
 			for j := range cfg.Hosts {
@@ -233,7 +239,6 @@ func poll() {
 			}
 		}
 		mu.Unlock()
-
 		time.Sleep(10 * time.Second)
 	}
 }

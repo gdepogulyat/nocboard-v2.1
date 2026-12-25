@@ -206,21 +206,88 @@ function updateBanner(){
     else b.classList.remove('show');
   }
 }
-function statusOf(x){let warn=false,crit=false,r=[];
-  if(alerts.cpu.c>0&&x.cpu>=alerts.cpu.c){r.push('CPU > '+alerts.cpu.c+'%');crit=true;}else if(alerts.cpu.w>0&&x.cpu>=alerts.cpu.w){r.push('CPU > '+alerts.cpu.w+'%');warn=true;}
-  if(alerts.ram.c>0&&x.ram>=alerts.ram.c){r.push('RAM > '+alerts.ram.c+'%');crit=true;}else if(alerts.ram.w>0&&x.ram>=alerts.ram.w){r.push('RAM > '+alerts.ram.w+'%');warn=true;}
-  if(alerts.temp.c>0&&x.temp!=null&&x.temp>=alerts.temp.c){r.push('Temp > '+alerts.temp.c+'°C');crit=true;}else if(alerts.temp.w>0&&x.temp!=null&&x.temp>=alerts.temp.w){r.push('Temp > '+alerts.temp.w+'°C');warn=true;}
-  if(alerts.life.c>0&&x.disk_life!=null&&x.disk_life>=0&&x.disk_life<=alerts.life.c){r.push('Disk life < '+alerts.life.c+'%');crit=true;}else if(alerts.life.w>0&&x.disk_life!=null&&x.disk_life<=alerts.life.w){r.push('Disk life < '+alerts.life.w+'%');warn=true;}
+
+function statusOf(x){
+  let warn=false,crit=false,r=[];
+  if(alerts.cpu.c>0&&x.cpu>=alerts.cpu.c){r.push('CPU '+x.cpu.toFixed(0)+'%');crit=true;}
+  else if(alerts.cpu.w>0&&x.cpu>=alerts.cpu.w){r.push('CPU '+x.cpu.toFixed(0)+'%');warn=true;}
+  if(alerts.ram.c>0&&x.ram>=alerts.ram.c){r.push('RAM '+x.ram.toFixed(0)+'%');crit=true;}
+  else if(alerts.ram.w>0&&x.ram>=alerts.ram.w){r.push('RAM '+x.ram.toFixed(0)+'%');warn=true;}
+  if(x.temp!=null){
+    if(alerts.temp.c>0&&x.temp>=alerts.temp.c){r.push('Temp '+x.temp.toFixed(1)+'°C');crit=true;}
+    else if(alerts.temp.w>0&&x.temp>=alerts.temp.w){r.push('Temp '+x.temp.toFixed(1)+'°C');warn=true;}
+  }
+  const disks=x.smart||[];
+  disks.forEach(d=>{
+    const isSys=d.is_sys||/^sys/i.test(d.label);
+    const life=d.life;
+    const free=d.free;
+    if(life===102){
+      if(isSys){r.push(d.label+' FAIL');crit=true;}
+    }else if(life>=0&&life<10){
+      if(isSys){r.push(d.label+' '+life.toFixed(0)+'%');crit=true;}
+    }
+    if(free!=null&&free<=alerts.diskFree.w&&alerts.diskFree.w>0){
+      if(isSys){
+        if(alerts.diskFree.c>0&&free<=alerts.diskFree.c){r.push(d.label+' free '+free.toFixed(0)+'%');crit=true;}
+        else{r.push(d.label+' free '+free.toFixed(0)+'%');warn=true;}
+      }
+    }
+  });
+  if(disks.length===0&&x.disk_life!=null){
+    if(alerts.life.c>0&&x.disk_life>=0&&x.disk_life<=alerts.life.c){r.push('Disk life '+x.disk_life.toFixed(0)+'%');crit=true;}
+    else if(alerts.life.w>0&&x.disk_life<=alerts.life.w){r.push('Disk life '+x.disk_life.toFixed(0)+'%');warn=true;}
+  }
   const d=Object.entries(x.disks||{})[0];
-  if(d){if(alerts.diskFree.c>0&&d[1]<=alerts.diskFree.c){r.push('Disk '+d[0]+' ≤ '+alerts.diskFree.c+'%');crit=true;}else if(alerts.diskFree.w>0&&d[1]<=alerts.diskFree.w){r.push('Disk '+d[0]+' ≤ '+alerts.diskFree.w+'%');warn=true;}}
+  if(d&&disks.length===0){
+    if(alerts.diskFree.c>0&&d[1]<=alerts.diskFree.c){r.push('Disk '+d[0]+' '+d[1].toFixed(0)+'%');crit=true;}
+    else if(alerts.diskFree.w>0&&d[1]<=alerts.diskFree.w){r.push('Disk '+d[0]+' '+d[1].toFixed(0)+'%');warn=true;}
+  }
   if(crit)return{c:'crit',s:'CRITICAL',rs:r.join(' | ')};
   if(warn)return{c:'warn',s:'WARNING',rs:r.join(' | ')};
   return{c:'ok',s:'',rs:''};
 }
+
+function getSmartStatus(v){
+  if(v===102)return'Bad';
+  if(v===103)return'Unideal';
+  if(v===101)return'Good';
+  if(v<10)return'Bad';
+  if(v<50)return'Unideal';
+  return'Good';
+}
+function renderSmartLine(x){
+  const disks=x.smart||[];
+  if(disks.length===0){
+    if(x.disk_life!=null){
+      const dv=Math.round(x.disk_life);
+      const st=getSmartStatus(dv);
+      const hasPct=dv>=0&&dv<=100;
+      return hasPct?'SMART: '+st+', Life: '+dv+'%':'SMART: '+st;
+    }
+    return '';
+  }
+  const parts=[];
+  disks.forEach(d=>{
+    const st=getSmartStatus(d.life);
+    const hasPct=d.life>=0&&d.life<=100;
+    if(hasPct){
+      parts.push(d.label+': '+st+', Life: '+d.life.toFixed(0)+'%');
+    }else{
+      parts.push(d.label+': '+st);
+    }
+  });
+  return parts.join(' | ');
+}
+
 const COL={ok:'#238636',warn:'#9e6a03',crit:'#da3633',offline:'#21262d'};
 let dragId=null;
 function grid(){const g=document.getElementById('grid');if(!g)return;const ph=pageHosts();if(ph.length===0){g.style.gridTemplateColumns='1fr';g.style.gridAutoRows='auto';g.innerHTML='<div style="text-align:center;padding:40px;color:#8b949e">'+t('noHosts')+'</div>';return;}
-  g.innerHTML=ph.map(h=>{let c='offline',s='',rs='',m='';if(!h.online){s='OFFLINE';}else if(h.telemetry){const x=h.telemetry;const st=statusOf(x);c=st.c;s=st.s;rs=st.rs;const d=Object.entries(x.disks||{})[0];m=tc('cpu')+': '+x.cpu.toFixed(0)+'% | '+tc('ram')+': '+x.ram.toFixed(0)+'%<br>';if(d)m+=tc('free')+': '+d[0]+': '+d[1]+'%<br>';if(x.temp!=null)m+=tc('temp')+': '+x.temp.toFixed(1)+'°C | ';if(x.disk_life!=null){const sm=x.disk_life===101?'OK':x.disk_life===102?'FAIL':tc('life')+': '+x.disk_life.toFixed(0)+'%';m+=tc('smart')+' ('+(d?d[0]:'')+'): '+sm;}}
+  g.innerHTML=ph.map(h=>{let c='offline',s='',rs='',m='';if(!h.online){s='OFFLINE';}else if(h.telemetry){const x=h.telemetry;const st=statusOf(x);c=st.c;s=st.s;rs=st.rs;const d=Object.entries(x.disks||{})[0];m=tc('cpu')+': '+x.cpu.toFixed(0)+'% | '+tc('ram')+': '+x.ram.toFixed(0)+'%<br>';if(d)m+=tc('free')+': '+d[0]+': '+d[1]+'%<br>';if(x.temp!=null)m+=tc('temp')+': '+x.temp.toFixed(1)+'°C | ';
+    const smartLine=renderSmartLine(x);
+    if(smartLine)m+=smartLine;
+    else if(x.disk_life!=null){const sm=x.disk_life===101?'OK':x.disk_life===102?'FAIL':tc('life')+': '+x.disk_life.toFixed(0)+'%';m+=tc('smart')+' ('+(d?d[0]:'')+'): '+sm;}
+  }
     const bg=COL[c];const title=h.name||h.ip;const sub=(h.name&&h.name!==h.ip)?h.ip:'';const badge=(s||rs)?'<div class="badge">'+(s?'<div class="status">'+s+'</div>':'')+(rs?'<div class="reason">'+rs+'</div>':'')+'</div>':'';
     return '<div class="card '+(serverDown?'stale':'')+'" draggable="true" data-id="'+h.id+'" style="background:'+bg+';border-color:'+bg+'">'+(h.org?'<span class="org">'+h.org+'</span>':'')+'<button class="edit" onclick="edit(\''+h.id+'\')">✎</button><button class="del" onclick="del(\''+h.id+'\')">×</button><h2>'+title+'</h2>'+(sub?'<div class="sub">'+sub+'</div>':'')+badge+'<div class="metrics">'+m+'</div></div>';}).join('');
   bindDnD();
